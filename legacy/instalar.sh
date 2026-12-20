@@ -1,4 +1,5 @@
 #!/bin/bash
+# OBSOLETO: instalava o app antigo (servidor Python). Use o ../instalar.sh do programa novo.
 # Instala o comando poe2-flipping, o ícone e o atalho do menu (tudo no ~/.local, sem sudo).
 set -eu
 DIR="$(cd "$(dirname "$0")" && pwd)"

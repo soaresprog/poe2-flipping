@@ -32,7 +32,7 @@ except ImportError:
 VERSAO = "1.0"
 HOME = Path.home()
 RAIZ = Path(__file__).resolve().parent
-WEB = RAIZ / "web"
+WEB = RAIZ.parent / "web"   # a página fica na raiz do projeto (este é o servidor antigo, em legacy/)
 PORTA = int(os.environ.get("POE2_FLIPPING_PORTA") or 8790)
 FLIP = os.environ.get("POE2_FLIP") or shutil.which("poe2-flip") or str(HOME / ".local/bin/poe2-flip")
 CONFIG_FLIP = HOME / ".config/quasar/poe2-flip.yaml"
