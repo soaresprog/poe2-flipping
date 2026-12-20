@@ -218,6 +218,8 @@ function aplicar() {
   if (semBusca && f.busca) partes.push(`${semBusca} não batem com a busca`);
   if (comeTaxa) partes.push(`${comeTaxa} descartadas porque a taxa de gold do próprio item come o lucro`);
   $('#resumo').innerHTML = rotas.length ? partes.join(' · ') + '. Ordenadas pelo lucro líquido.' : '';
+  $('#busca-contagem').textContent = rotas.length ? `${out.length} ${out.length === 1 ? 'rota' : 'rotas'}` : '';
+  sincronizarSegmentado();
   $('#gold-dica').textContent = f.gold ? `= ${gold(f.gold)} de gold` : ($('#f-gold').value ? 'não entendi o valor' : 'vazio = não filtra por gold');
   desenharLista();
   if (rotas.length && !out.length) {
@@ -229,43 +231,81 @@ function aplicar() {
 }
 
 // ---------------------------------------------------------------------------------------------- cartões
+// Cartão: Spotlight Card (borda verde que segue o mouse) com um Stat Card do lucro em destaque,
+// a rota e o custo em segundo plano, a barra de dias com lucro e o "Como fazer" como botão principal.
 function desenharLista() {
   const lista = $('#lista');
   lista.innerHTML = rotasVisiveis.map((r, i) => {
     const B = NOME[r.comprar_em], S = NOME[r.vender_em];
-    const margem = Math.abs(r.margem_conservadora - r.margem_bruta) > 0.002 ?
-      `${pct(r.margem_bruta)} <span class="fraco pequeno">(pior: ${pct(r.margem_conservadora)})</span>` : pct(r.margem_bruta);
-    return `<article class="cartao">
+    const pior = Math.abs(r.margem_conservadora - r.margem_bruta) > 0.002 ? ` <span class="fraco">(pior: ${pct(r.margem_conservadora)})</span>` : '';
+    const dias = r.dias_conferidos ? r.dias_positivos / r.dias_conferidos : 0;
+    const tomBarra = r.confianca === 2 ? '' : r.confianca === 1 ? ' progresso--ambar' : ' progresso--vermelho';
+    return `<article class="cartao conf-borda-${r.confianca}${i < 3 ? ' top' : ''}">
+     <div class="cartao-dentro">
       <div class="cartao-topo">
-        <div><h3><span class="pos">#${i + 1}</span>${esc(r.item)}</h3><span class="selo cat">${esc(CATEGORIA[r.cat] || r.cat)}</span></div>
+        <div class="esq"><span class="pos">#${i + 1}</span><span class="etiqueta">${esc(CATEGORIA[r.cat] || r.cat)}</span></div>
         <span class="conf conf-${r.confianca}" title="${esc(confTexto(r))}">Confiança ${NIVEL[r.confianca]}</span>
+      </div>
+      <h3>${esc(r.item)}</h3>
+      <div class="stat" role="group" aria-label="Lucro líquido: ${num(r.liquido_ajustado)} Divine">
+        <div class="stat-valor"><span class="numero">${num(r.liquido_ajustado)}</span><span class="unidade">div</span></div>
+        <p class="stat-rotulo">Lucro líquido · ${num(r.lucro_div)} div de lucro − ${horas(r.horas_total)} de farm em gold</p>
+        <div class="stat-variacao"><span class="bolha">${icone('trending-up')}</span><span><span class="mais">+${pct(r.margem_bruta)}</span> de margem${pior}</span></div>
       </div>
       <div class="rota">
         <div class="lado"><span class="olho">Compra no par</span><b>${B}</b><div class="preco">${precoCurto(r.preco_compra, r.comprar_em)}</div></div>
         <span class="seta">${icone('arrow-right')}</span>
-        <div class="lado"><span class="olho">Vende no par</span><b>${S}</b><div class="preco">${precoCurto(r.preco_venda, r.vender_em)}</div></div>
+        <div class="lado venda"><span class="olho">Vende no par</span><b>${S}</b><div class="preco">${precoCurto(r.preco_venda, r.vender_em)}</div></div>
       </div>
       <div class="metricas">
-        <div class="metrica destaque"><div><span class="olho">Lucro líquido</span><span class="valor">${num(r.liquido_ajustado)} div</span></div>
-          <div class="sub">${num(r.lucro_div)} div de lucro<br>− ${horas(r.horas_total)} de farm em gold</div></div>
-        <div class="metrica"><span class="olho">Margem</span><span class="valor">${margem}</span></div>
+        <div class="metrica"><span class="olho">Investe</span><span class="valor" title="${num(r.pedido_moeda)} ${B}">${num(r.pedido_moeda)} ${B}</span></div>
         <div class="metrica"><span class="olho">Custa de gold</span><span class="valor">${gold(r.gold_total)}</span></div>
         <div class="metrica"><span class="olho">Vale de farm</span><span class="valor">${horas(r.horas_total)}</span></div>
         <div class="metrica"><span class="olho">Quantidade</span><span class="valor">${inteiro(Math.max(1, Math.floor(r.pedido_itens)))} un.</span></div>
-        <div class="metrica"><span class="olho">Investe</span><span class="valor">${num(r.pedido_moeda)} ${B}</span></div>
-        <div class="metrica"><span class="olho">Volume/dia</span><span class="valor">${inteiro(r.vol_compra)} / ${inteiro(r.vol_venda)}</span></div>
+        <div class="metrica"><span class="olho">Margem</span><span class="valor">${pct(r.margem_bruta)}</span></div>
+        <div class="metrica"><span class="olho">Volume/dia</span><span class="valor" title="Divine por dia no par de compra / de venda">${inteiro(r.vol_compra)} / ${inteiro(r.vol_venda)}</span></div>
       </div>
-      ${r.fator ? `<div class="encolhida">${icone('scale')}Versão menor: ${pct(r.fator)} do tamanho cheio (${gold(r.original.gold_total)} de gold), para caber no seu gold.</div>` : ''}
-      <p class="taxa-item">${icone('coins')}<span>${r.taxa_item != null ?
-        `Já inclui a taxa de pedir o item (${inteiro(r.taxa_item)} gold por unidade, tabela do wiki).` :
-        `Falta a taxa de pedir o item: se o jogo cobrar mais de <b>${inteiro(r.taxa_max_item)} gold por unidade</b>, não compensa.`}</span></p>
-      <p class="conf-texto">${esc(CONF_CURTO[r.confianca])} ${esc(confTexto(r).replace(/^./, c => c.toUpperCase()))}.</p>
+      <div>
+        <div class="progresso-cab"><span>Dias com lucro</span><span class="mono">${r.dias_positivos}/${r.dias_conferidos}</span></div>
+        <div class="progresso${tomBarra}" role="progressbar" aria-label="Dias com lucro" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(dias * 100)}"><div class="progresso__barra" data-largura="${Math.round(dias * 100)}"></div></div>
+      </div>
+      <div class="extras">
+        ${r.fator ? `<p class="linha-ic encolhida">${icone('scale')}<span>Versão menor: ${pct(r.fator)} do tamanho cheio (${gold(r.original.gold_total)} de gold), para caber no seu gold.</span></p>` : ''}
+        <p class="linha-ic">${icone('coins')}<span>${r.taxa_item != null ?
+          `Já inclui a taxa de pedir o item (${inteiro(r.taxa_item)} gold por unidade, tabela do wiki).` :
+          `Falta a taxa de pedir o item: se o jogo cobrar mais de <b>${inteiro(r.taxa_max_item)} gold por unidade</b>, não compensa.`}</span></p>
+        <p class="linha-ic">${icone(r.confianca === 2 ? 'shield-check' : r.confianca === 1 ? 'shield' : 'shield-alert')}<span>${esc(CONF_CURTO[r.confianca])} ${esc(confTexto(r).replace(/^./, c => c.toUpperCase()))}.</span></p>
+      </div>
       <div class="cartao-pe">
-        <button type="button" class="primario" data-como="${i}">${icone('list-ordered')}Como fazer</button>
-        <span class="fraco pequeno mono">${r.dias_positivos}/${r.dias_conferidos} dias com lucro</span>
+        <button type="button" class="destaque" data-como="${i}">${icone('list-ordered')}Como fazer</button>
       </div>
+     </div>
     </article>`;
   }).join('');
+  // a CSP não deixa usar style="" no HTML; a largura das barras entra pelo JS
+  requestAnimationFrame(() => lista.querySelectorAll('[data-largura]').forEach(b => { b.style.width = b.dataset.largura + '%'; }));
+}
+
+// Spotlight: a borda e o brilho do cartão seguem o mouse
+function ligarSpotlight() {
+  const lista = $('#lista');
+  lista.addEventListener('pointermove', e => {
+    const c = e.target.closest('.cartao');
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+    c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+  });
+  lista.addEventListener('pointerout', e => {
+    const c = e.target.closest('.cartao');
+    if (c && !c.contains(e.relatedTarget)) c.style.setProperty('--my', '-400px');
+  });
+}
+
+// Segmented Control da confiança: escreve no <select id="f-conf"> (que continua sendo a fonte do valor)
+function sincronizarSegmentado() {
+  const v = $('#f-conf').value;
+  document.querySelectorAll('#seg-conf [data-valor]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.valor === v)));
 }
 
 // ---------------------------------------------------------------------------------------------- passo a passo
@@ -421,7 +461,8 @@ function desenharCabecalho() {
   if (d && b && b.ts) {
     const seg = estado.agora - b.ts;
     $('#data-dados').textContent = `Dados de ${quando(b.ts)} (${idade(seg)})`;
-    aviso.classList.toggle('velho', seg > 3 * 3600);
+    aviso.classList.toggle('alerta-viu--danger', seg > 3 * 3600);
+    aviso.classList.toggle('alerta-viu--warning', seg <= 3 * 3600);
     $('#cotacao').textContent = `Cotação base: 1 Divine = ${num(b.chaos_por_divine)} Chaos = ${num(b.exalted_por_divine)} Exalted` +
       (b.parcial ? ' · coleta parcial (o site pediu para parar no meio)' : '');
   } else if (d) {
@@ -481,6 +522,12 @@ document.addEventListener('DOMContentLoaded', () => {
   let atraso;
   for (const id of ['#f-busca', '#f-gold']) $(id).addEventListener('input', () => { clearTimeout(atraso); atraso = setTimeout(() => { salvarFiltros(); aplicar(); }, 150); });
   for (const id of ['#f-conf', '#f-encolher']) $(id).addEventListener('change', () => { salvarFiltros(); aplicar(); });
+  document.querySelectorAll('#seg-conf [data-valor]').forEach(b => b.addEventListener('click', () => {
+    $('#f-conf').value = b.dataset.valor;
+    $('#f-conf').dispatchEvent(new Event('change'));
+  }));
+  sincronizarSegmentado();
+  ligarSpotlight();
   $('#btn-atualizar').addEventListener('click', pedirAtualizacao);
   $('#btn-glossario').addEventListener('click', () => $('#dlg-glossario').showModal());
   $('#lista').addEventListener('click', e => {
