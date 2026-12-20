@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flipping PoE2</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='3' y='3' width='10' height='10' rx='2' transform='rotate(45 8 8)' fill='%23ff6363'/></svg>">
+<link rel="stylesheet" href="estilo.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'">
+</head>
+<body>
+
+<header class="barra-topo">
+  <div class="marca"><span class="losango"></span>Flipping PoE2 <span id="liga" class="selo"></span></div>
+  <div class="topo-direita">
+    <button type="button" class="fantasma" id="btn-glossario"><i data-i="book-open"></i>Glossário</button>
+    <button type="button" class="primario" id="btn-atualizar"><i data-i="refresh-cw"></i><span>Atualizar</span></button>
+  </div>
+</header>
+
+<main>
+  <section class="aviso-dados" id="aviso-dados">
+    <i data-i="triangle-alert"></i>
+    <div>
+      <strong id="data-dados">Carregando os dados…</strong>
+      <p>São médias de negócios <b>já fechados</b> no poe.ninja, não o preço ao vivo. A diferença pode já ter sumido.
+        <b>Confira no jogo antes de operar</b> (segure Alt sobre o Market Ratio).</p>
+      <p id="cotacao" class="mono fraco pequeno"></p>
+    </div>
+  </section>
+
+  <section class="carregando-faixa" id="faixa-carregando" hidden>
+    <span class="giro"><i data-i="loader-circle"></i></span>
+    <div>
+      <strong>Atualizando os dados…</strong> <span class="mono fraco" id="cronometro">0:00</span>
+      <p class="fraco pequeno" id="progresso">Pode levar até 3 minutos. Você pode continuar usando a tela.</p>
+    </div>
+  </section>
+  <p class="aviso" id="erro"></p>
+  <p class="recado" id="recado" hidden></p>
+
+  <section class="filtros">
+    <label class="campo busca"><span class="olho">Buscar item</span>
+      <span class="com-icone"><i data-i="search"></i><input id="f-busca" type="search" placeholder="ex.: alchemy, rune, omen" autocomplete="off"></span>
+    </label>
+    <label class="campo"><span class="olho">Seu gold</span>
+      <span class="com-icone"><i data-i="coins"></i><input id="f-gold" type="text" inputmode="numeric" placeholder="ex.: 189000"></span>
+      <span class="dica" id="gold-dica"></span>
+    </label>
+    <label class="campo"><span class="olho">Confiança mínima</span>
+      <select id="f-conf">
+        <option value="0">Todas (inclui baixa)</option>
+        <option value="1" selected>Média ou alta</option>
+        <option value="2">Só alta</option>
+      </select>
+    </label>
+    <label class="caixa"><input id="f-encolher" type="checkbox"> <span>Mostrar também as rotas caras em <b>tamanho menor</b>, cabendo no meu gold</span></label>
+  </section>
+
+  <p class="resumo" id="resumo"></p>
+  <section class="grade" id="lista"></section>
+  <p class="vazio" id="vazio" hidden></p>
+</main>
+
+<!-- ============ PASSO A PASSO ============ -->
+<dialog id="dlg-passos" class="painel">
+  <header class="painel-topo">
+    <div>
+      <span class="olho">Como fazer</span>
+      <h2 id="passos-titulo"></h2>
+      <p class="fraco" id="passos-sub"></p>
+    </div>
+    <button type="button" class="fantasma icone-so fechar" title="Fechar (Esc)"><i data-i="x"></i></button>
+  </header>
+  <div class="painel-corpo" id="passos-corpo"></div>
+</dialog>
+
+<!-- ============ GLOSSÁRIO ============ -->
+<dialog id="dlg-glossario" class="painel">
+  <header class="painel-topo">
+    <div><span class="olho">Primeira vez?</span><h2>Glossário do flipping</h2></div>
+    <button type="button" class="fantasma icone-so fechar" title="Fechar (Esc)"><i data-i="x"></i></button>
+  </header>
+  <div class="painel-corpo" id="glossario-corpo"></div>
+</dialog>
+
+<script src="icones.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

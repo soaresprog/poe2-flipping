@@ -1,0 +1,47 @@
+#!/bin/bash
+# Abre o Flipping PoE2: sobe o servidor local (se ainda não estiver rodando) e abre a janela
+# num navegador Chromium em modo app (sem barra de endereço), como o plano B do Go Nate.
+#   poe2-flipping              abre a janela
+#   poe2-flipping --servidor   só sobe o servidor (sem janela)
+#   poe2-flipping --parar      fecha o servidor
+set -u
+DIR="$(dirname "$(readlink -f "$0")")/.."
+DIR="$(readlink -f "$DIR")"
+PORTA="${POE2_FLIPPING_PORTA:-8790}"
+URL="http://127.0.0.1:${PORTA}/"
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/poe2-flipping/servidor.log"
+mkdir -p "$(dirname "$LOG")"
+
+no_ar() { curl -fsS -m 2 "${URL}api/saude" 2>/dev/null | grep -q '"poe2-flipping"'; }
+
+if [ "${1:-}" = "--parar" ]; then
+    pkill -f "$DIR/servidor.py" && echo "servidor fechado" || echo "o servidor não estava rodando"
+    exit 0
+fi
+
+if ! no_ar; then
+    setsid -f /usr/bin/python3 -I "$DIR/servidor.py" >>"$LOG" 2>&1 </dev/null
+    for _ in $(seq 1 50); do no_ar && break; sleep 0.1; done
+    if ! no_ar; then
+        echo "o servidor não subiu; veja $LOG" >&2
+        command -v notify-send >/dev/null && notify-send -a "Flipping PoE2" "Flipping PoE2" "O servidor não subiu. Veja $LOG"
+        exit 1
+    fi
+fi
+[ "${1:-}" = "--servidor" ] && { echo "$URL"; exit 0; }
+
+ARGS=(--app="$URL" --no-first-run --no-default-browser-check --class=poe2-flipping --window-size=1280,900)
+if flatpak info com.brave.Browser >/dev/null 2>&1; then
+    # o perfil fica dentro da pasta do próprio flatpak (o sandbox do Brave sempre enxerga ~/.var/app/<id>)
+    exec setsid -f flatpak run com.brave.Browser "${ARGS[@]}" \
+        --user-data-dir="$HOME/.var/app/com.brave.Browser/data/poe2-flipping" >/dev/null 2>&1
+elif flatpak info org.chromium.Chromium >/dev/null 2>&1; then
+    exec setsid -f flatpak run org.chromium.Chromium "${ARGS[@]}" \
+        --user-data-dir="$HOME/.var/app/org.chromium.Chromium/data/poe2-flipping" >/dev/null 2>&1
+fi
+for nav in chromium-browser chromium google-chrome brave-browser; do
+    if command -v "$nav" >/dev/null; then
+        exec setsid -f "$nav" "${ARGS[@]}" --user-data-dir="$HOME/.local/share/poe2-flipping/navegador" >/dev/null 2>&1
+    fi
+done
+exec xdg-open "$URL"
