@@ -64,6 +64,26 @@ Clique em **Atualizar** no canto de cima. A tela continua funcionando enquanto e
    **Glossário**.
 4. Depois de operar, anote o que pagou, o que vendeu e a taxa de gold real na nota **PoE2 - Flipping** do Obsidian.
 
+## Visual (2.1)
+
+Tema verde e preto feito com o catálogo **VIU** (servidor `ui_catalog`, api.virtues.now). Base: o estilo web
+**Modal** (fundo quase preto, bordas finas com tom verde, verde "Lime Pulse" só no que importa). Componentes do VIU
+portados para HTML/CSS puro (a tela não usa React), com a origem anotada no topo do `web/estilo.css`:
+
+| Componente do VIU | Onde aparece |
+|---|---|
+| `21st:ravikatiyar162/card-10` (Stat Card) | lucro líquido em destaque no card, com a margem no indicador |
+| `21st:claude-ai/spotlight` (Spotlight Cards) | borda verde que acompanha o mouse nos cards |
+| `21st:quantvansh/watermelon-dot-badge` (Dot Badge) | selo de confiança e selo da liga |
+| `21st:alwkala/progress` (Progress Bar) | barra de "dias com lucro" e a barra do "Atualizando…" |
+| `21st:sean0205/c-stepper-15` (Vertical Titled Stepper) | passo a passo do "Como fazer" |
+| `21st:sean0205/c-input-group-25` (Search Input with Results Count) | busca por item com a contagem de rotas |
+| `21st:adobe/css-segmentedcontrol` (Segmented Control) | confiança mínima |
+| `21st:redrob-labs/alert` (Alert) | aviso da data dos dados, faixa de carregamento e erros |
+
+Layout: filtros e aviso dos dados numa coluna à esquerda (vão para cima em telas estreitas) e os cards à direita.
+Fontes Inter + Geist Mono (OFL) e ícones Lucide (ISC) continuam embutidos: nada é baixado ao abrir.
+
 ## De onde vêm os números
 
 - **No seu PC (Linux):** o programa roda o comando `poe2-flip` (`~/.local/bin/poe2-flip`) com

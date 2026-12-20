@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-const Versao = "2.0.0"
+const Versao = "2.1.0"
 
 //go:embed web
 var webFS embed.FS
