@@ -9,7 +9,7 @@
        21st:alwkala/progress              Progress Bar ......... dias com lucro e "Atualizando…"
        21st:sean0205/c-stepper-15         Vertical Titled Stepper  passo a passo do "Como fazer"
        21st:sean0205/c-input-group-25     Search Input with Results Count  busca por item
-       21st:adobe/css-segmentedcontrol    Segmented Control .... confiança mínima
+       21st:adobe/css-segmentedcontrol    Segmented Control .... confiança mínima e moeda da rota
        21st:redrob-labs/alert             Alert ................ aviso dos dados, carregando e erros
    Fontes Inter + Geist Mono (OFL) e ícones Lucide (ISC), como antes. */
 
@@ -122,6 +122,12 @@ input::placeholder { color: var(--sage); }
 .segmentado button { border: none; border-radius: var(--r-pilula); padding: 6px 8px; font-size: 12.5px; color: var(--fern); background: transparent; }
 .segmentado button:hover { color: var(--fosforo); background: transparent; }
 .segmentado button[aria-checked="true"] { background: var(--carbon); color: var(--lima); box-shadow: inset 0 0 0 1px rgba(127,238,100,.35); }
+.segmentado--moedas { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
+.segmentado--moedas button { gap: 4px; padding: 5px 2px; font-size: 12px; min-width: 0; }
+.segmentado--moedas button:first-child { padding: 5px 9px; }
+.segmentado--moedas button span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.segmentado--moedas button .ic-item { font-size: 12px; margin-top: 0; }
+.segmentado--moedas button:not([aria-checked="true"]) .ic-item.ic-ok img { opacity: .75; }
 
 /* ---------- Alert (VIU 21st:redrob-labs/alert): tons info, warning, danger ---------- */
 .alerta-viu { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--r-cartao);
@@ -242,6 +248,8 @@ input::placeholder { color: var(--sage); }
 .metricas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--pinho); border-radius: 10px; overflow: hidden; border: 1px solid var(--pinho); }
 .metrica { background: var(--chao); padding: 9px 10px; min-width: 0; }
 .metrica .olho { display: block; font-size: 9.5px; margin-bottom: 3px; }
+.metrica .valor .ic-item { margin-left: 2px; font-size: 12px; }
+.segmentado--moedas button .ic-item, #busca-icone .ic-item { margin-top: 0; }
 .metrica .valor { font-family: var(--mono); font-size: 13px; color: var(--menta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 .extras { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--sage); }
 .extras .linha-ic { display: flex; gap: 6px; align-items: flex-start; }
@@ -310,3 +318,29 @@ dl.glossario dd { margin: 0; color: var(--fern); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+
+/* ---------- ícones dos itens (cache local; ver icones.go) ----------
+   As imagens são da GGG e NÃO estão no repositório: vêm do cache local do usuário (baixadas uma vez da URL
+   que o poe.ninja informa). Enquanto não há imagem, a plaquinha mostra a inicial do nome, no tom do tema. */
+.ic-item { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 1.45em; height: 1.45em;
+  flex-shrink: 0; border-radius: 6px; background: var(--ground); border: 1px solid var(--pinho); vertical-align: middle;
+  margin-top: -.18em; overflow: hidden; }
+.ic-item__ini { font: 600 .62em/1 var(--mono); color: var(--moss); letter-spacing: 0; }
+.ic-item img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.ic-item.ic-ok { background: transparent; border-color: transparent; overflow: visible; }
+.ic-item.ic-ok img { opacity: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+.ic-item.ic-ok .ic-item__ini { visibility: hidden; }
+.ic-item--g { width: 30px; height: 30px; border-radius: 8px; margin-top: 0; }
+.ic-item--g .ic-item__ini { font-size: 13px; }
+.ic-item--gg { width: 40px; height: 40px; border-radius: 10px; margin-top: 0; }
+.ic-item--gg .ic-item__ini { font-size: 17px; }
+.com-ic { white-space: nowrap; }
+.com-ic > .ic-item { margin-right: .3em; }
+.com-ic > .ic-item--g, .com-ic > .ic-item--gg { margin-right: 0; }
+.cartao h3.com-ic { display: flex; align-items: center; gap: 10px; white-space: normal; }
+.painel-topo h2 .com-ic { display: inline-flex; align-items: center; gap: 12px; white-space: normal; }
+.n .ic-item { font-size: 12.5px; }
+.termo.com-ic { border-bottom-style: dashed; }
+dl.glossario dt .ic-item { font-size: 15px; }
+#busca-icone .ic-item { font-size: 16px; }
+

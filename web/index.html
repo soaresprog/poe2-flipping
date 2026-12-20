@@ -58,7 +58,7 @@
       <!-- Search Input with Results Count (VIU 21st:sean0205/c-input-group-25) -->
       <label class="campo"><span class="olho">Buscar item</span>
         <span class="grupo-entrada">
-          <span class="grupo-entrada__addon"><i data-i="search"></i></span>
+          <span class="grupo-entrada__addon" id="busca-icone"><i data-i="search"></i></span>
           <input id="f-busca" type="search" placeholder="alchemy, rune, omen…" autocomplete="off">
           <span class="grupo-entrada__addon grupo-entrada__texto mono" id="busca-contagem"></span>
         </span>
@@ -81,6 +81,21 @@
           <option value="0">Todas (inclui baixa)</option>
           <option value="1" selected>Média ou alta</option>
           <option value="2">Só alta</option>
+        </select>
+      </div>
+      <div class="campo"><span class="olho" id="rotulo-moeda">Moeda da rota</span>
+        <!-- Segmented Control (o mesmo da confiança) com o ícone de cada moeda; o select escondido guarda o valor -->
+        <div class="segmentado segmentado--moedas" role="radiogroup" aria-labelledby="rotulo-moeda" id="seg-moeda">
+          <button type="button" role="radio" data-valor="">Todas</button>
+          <button type="button" role="radio" data-valor="divine" title="Só rotas que compram ou vendem em Divine">Divine</button>
+          <button type="button" role="radio" data-valor="exalted" title="Só rotas que compram ou vendem em Exalted">Exalted</button>
+          <button type="button" role="radio" data-valor="chaos" title="Só rotas que compram ou vendem em Chaos">Chaos</button>
+        </div>
+        <select id="f-moeda" class="escondido" tabindex="-1" aria-hidden="true">
+          <option value="" selected>Todas</option>
+          <option value="divine">Divine</option>
+          <option value="exalted">Exalted</option>
+          <option value="chaos">Chaos</option>
         </select>
       </div>
       <label class="caixa"><input id="f-encolher" type="checkbox"> <span>Mostrar também as rotas caras em <b>tamanho menor</b>, cabendo no meu gold</span></label>

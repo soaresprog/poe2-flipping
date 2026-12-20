@@ -232,9 +232,12 @@ type Estado struct {
 	erro        string
 	aviso       string
 	ultimo      time.Time
+	ic          *icones // ícones dos itens (cache local, ver icones.go)
 }
 
-func novoEstado() *Estado { return &Estado{fonte: escolherFonte(), ultimo: time.Now()} }
+func novoEstado() *Estado {
+	return &Estado{fonte: escolherFonte(), ultimo: time.Now(), ic: novoIcones()}
+}
 
 func agora() float64 { return float64(time.Now().UnixNano()) / 1e9 }
 
@@ -257,7 +260,8 @@ func (e *Estado) foto() map[string]any {
 	}
 	return map[string]any{"versao": Versao, "dados": e.dados, "base": e.base, "carregado_em": carregado,
 		"atualizando": e.atualizando, "inicio": inicio, "progresso": e.progresso, "erro": nulo(e.erro),
-		"aviso": nulo(e.aviso), "config": lerConfig(), "agora": agora(), "fonte": e.fonte.descricao()}
+		"aviso": nulo(e.aviso), "config": lerConfig(), "agora": agora(), "fonte": e.fonte.descricao(),
+		"icones": e.ic.resumo()}
 }
 
 func (e *Estado) tocar() { e.mu.Lock(); e.ultimo = time.Now(); e.mu.Unlock() }
@@ -329,6 +333,8 @@ func (e *Estado) rodarFlip(soCache, forcar bool) {
 	}
 	e.dados = dados
 	e.base = lerBase(e.fonte.arquivoColeta())
+	liga, _ := dados["liga"].(string)
+	e.ic.preparar(liga, dados) // em segundo plano; só baixa o que ainda não está no cache
 	e.carregadoEm = agora()
 	e.erro = ""
 	if !soCache && dados["origem"] == "cache" {
@@ -415,6 +421,7 @@ func rotas(e *Estado, web fs.FS, programa *atualizador) http.Handler {
 	mux.HandleFunc("GET /api/saude", func(w http.ResponseWriter, r *http.Request) {
 		responderJSON(w, 200, map[string]any{"ok": true, "app": "poe2-flipping", "versao": Versao, "programa": "go"})
 	})
+	mux.HandleFunc("GET /api/icone/{cat}/{id}", e.ic.servir) // ícone do item, só do cache local
 	mux.HandleFunc("POST /api/atualizar", func(w http.ResponseWriter, r *http.Request) {
 		e.tocar()
 		if !pedidoDaPagina(w, r) {

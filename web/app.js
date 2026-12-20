@@ -50,6 +50,39 @@ function lerGold(txt) {
 }
 const semAcento = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------------------------------------------------------------------------------------------- ícones dos itens
+// As imagens são da GGG: não ficam no repositório. O programa (icones.go) baixa uma vez a URL que o poe.ninja
+// informa para cada item, guarda no cache local e serve em /api/icone/<categoria>/<id>. Enquanto não há imagem
+// (ou sem internet), fica a plaquinha com a inicial do nome.
+let iconesVersao = 0;
+function inicial(nome) {
+  const n = String(nome || '?').replace(/^(orb of|the)\s+/i, '').trim();
+  return (n.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+}
+function iconeItem(cat, id, nome, tam = '') {
+  const src = `/api/icone/${encodeURIComponent(cat)}/${encodeURIComponent(id)}?v=${iconesVersao}`;
+  return `<span class="ic-item${tam ? ' ic-item--' + tam : ''}" aria-hidden="true"><span class="ic-item__ini">${esc(inicial(nome))}</span>` +
+    `<img alt="" decoding="async" src="${src}"></span>`;
+}
+const iconeMoeda = (m, tam) => iconeItem('Currency', m, NOME[m], tam);
+// nome da moeda com o ícone na frente (sem quebrar a linha entre os dois)
+const moeda = (m, tam) => `<span class="com-ic">${iconeMoeda(m, tam)}${NOME[m]}</span>`;
+const itemIc = (r, tam) => `<span class="com-ic">${iconeItem(r.cat, r.id, r.item, tam)}${esc(r.item)}</span>`;
+// a imagem carregou: esconde a inicial; falhou (404 = ainda não baixado, ou sem internet): mostra a inicial
+document.addEventListener('load', e => {
+  if (e.target.tagName === 'IMG' && e.target.parentElement?.classList.contains('ic-item')) e.target.parentElement.classList.add('ic-ok');
+}, true);
+document.addEventListener('error', e => {
+  if (e.target.tagName === 'IMG' && e.target.parentElement?.classList.contains('ic-item')) e.target.parentElement.classList.remove('ic-ok');
+}, true);
+// chegaram ícones novos no cache: tenta de novo só as plaquinhas que ainda estão com a inicial
+function recarregarIcones(v) {
+  if (v === iconesVersao) return;
+  iconesVersao = v;
+  document.querySelectorAll('.ic-item:not(.ic-ok) img').forEach(img => { img.src = img.src.replace(/\?v=\d+$/, '?v=' + v); });
+}
+
 function quando(ts) {
   const d = new Date(ts * 1000);
   const hoje = new Date();
@@ -66,9 +99,10 @@ function idade(seg) {
   return `há ${Math.round(h / 24)} dias`;
 }
 // "53,4 Exalted cada" e, para preço menor que 1, quantos itens saem por 1 moeda (é assim que o jogo mostra)
+const moeda_ = m => moeda(m);
 function precoTexto(p, moeda, item) {
-  const base = `<span class="n">${num(p)} ${NOME[moeda]}</span> cada`;
-  if (p < 1) return `${base} (ou seja, uns <span class="n">${num(1 / p)} ${esc(item)}</span> por 1 ${NOME[moeda]})`;
+  const base = `<span class="n">${num(p)} ${moeda_(moeda)}</span> cada`;
+  if (p < 1) return `${base} (ou seja, uns <span class="n">${num(1 / p)} ${esc(item)}</span> por 1 ${moeda_(moeda)})`;
   return base;
 }
 function precoCurto(p, moeda) {
@@ -108,7 +142,8 @@ function novoExplicador() {
     t(k, rotulo) {
       const nome = rotulo || GLOSS[k][0];
       if (!vistos.has(k)) { vistos.add(k); pendentes.push(k); }
-      return `<span class="termo" title="${esc(textoGloss(k))}">${esc(nome)}</span>`;
+      const ic = NOME[k] ? iconeMoeda(k) : '';
+      return `<span class="termo${ic ? ' com-ic' : ''}" title="${esc(textoGloss(k))}">${ic}${esc(nome)}</span>`;
     },
     blocos() {
       const h = pendentes.map(k => {
@@ -126,7 +161,7 @@ function montarGlossario() {
   const ordem = ['divine', 'exalted', 'chaos', 'exchange', 'par', 'ordem', 'livro', 'ratio', 'gold', 'margem', 'liquido',
     'volume', 'confianca', 'ninja', 'handoff'];
   $('#glossario-corpo').innerHTML = '<dl class="glossario">' + ordem.map(k =>
-    `<dt>${esc(GLOSS[k][0])}</dt><dd>${esc(textoGloss(k).replace(/^[^:]+:\s*/, ''))}</dd>`).join('') +
+    `<dt>${NOME[k] ? `<span class="com-ic">${iconeMoeda(k)}${esc(GLOSS[k][0])}</span>` : esc(GLOSS[k][0])}</dt><dd>${esc(textoGloss(k).replace(/^[^:]+:\s*/, ''))}</dd>`).join('') +
     `<dt>Flipping</dt><dd>Comprar um item onde ele está barato e revender onde está caro. Aqui, sempre dentro da Currency Exchange, comprando num par e vendendo em outro.</dd>
      <dt>Furo de cotação</dt><dd>Quando as três moedas não batem entre si (ex.: trocar Divine por Chaos e Chaos por Exalted dá mais Exalted do que trocar direto). O app sempre faz a conta pela cotação mais desfavorável para não te enganar.</dd></dl>`;
 }
@@ -148,23 +183,27 @@ function filtros() {
     busca: semAcento($('#f-busca').value.trim()),
     gold: lerGold($('#f-gold').value),
     conf: parseInt($('#f-conf').value, 10),
+    moeda: $('#f-moeda').value,
     encolher: $('#f-encolher').checked,
   };
 }
 function salvarFiltros() {
   localStorage.setItem('flip.gold', $('#f-gold').value);
   localStorage.setItem('flip.conf', $('#f-conf').value);
+  localStorage.setItem('flip.moeda', $('#f-moeda').value);
   localStorage.setItem('flip.encolher', $('#f-encolher').checked ? '1' : '');
 }
 function carregarFiltros() {
   $('#f-gold').value = localStorage.getItem('flip.gold') ?? '189000';
   $('#f-conf').value = localStorage.getItem('flip.conf') ?? '1';
+  $('#f-moeda').value = localStorage.getItem('flip.moeda') ?? '';
   $('#f-encolher').checked = !!localStorage.getItem('flip.encolher');
   // ?gold=189000&busca=rune&conf=0 na URL tem prioridade (útil para o Quasar abrir já filtrado)
   const q = new URLSearchParams(location.search);
   if (q.has('gold')) $('#f-gold').value = q.get('gold');
   if (q.has('busca')) $('#f-busca').value = q.get('busca');
   if (q.has('conf')) $('#f-conf').value = q.get('conf');
+  if (q.has('moeda') && NOME[q.get('moeda')]) $('#f-moeda').value = q.get('moeda');
 }
 
 // O poe2-flip não conta a taxa de gold de pedir o próprio item (cada item tem a sua e nenhuma fonte confiável lista).
@@ -193,12 +232,13 @@ function encolher(r, fator) {
 function aplicar() {
   const f = filtros();
   const rotas = (estado && estado.dados && estado.dados.rotas) || [];
-  let semGold = 0, semConf = 0, semBusca = 0, pequenas = 0, comeTaxa = 0;
+  let semGold = 0, semConf = 0, semBusca = 0, semMoeda = 0, pequenas = 0, comeTaxa = 0;
   const out = [];
   rotas.forEach((r0, i) => {
     let r = completar({ ...r0, pos_original: i + 1 });
     if (r.liquido_ajustado <= 0) { comeTaxa++; return; }      // a taxa do próprio item come o lucro
     if (f.busca && !semAcento(r.item).includes(f.busca)) { semBusca++; return; }
+    if (f.moeda && r.comprar_em !== f.moeda && r.vender_em !== f.moeda) { semMoeda++; return; }
     if (r.confianca < f.conf) { semConf++; return; }
     if (f.gold && r.gold_total > f.gold) {
       if (!f.encolher) { semGold++; return; }
@@ -216,10 +256,19 @@ function aplicar() {
   if (pequenas) partes.push(`${pequenas} em tamanho menor para caber no seu gold`);
   if (semConf) partes.push(`${semConf} abaixo da confiança escolhida`);
   if (semBusca && f.busca) partes.push(`${semBusca} não batem com a busca`);
+  if (semMoeda) partes.push(`${semMoeda} sem ${NOME[f.moeda]} na rota`);
   if (comeTaxa) partes.push(`${comeTaxa} descartadas porque a taxa de gold do próprio item come o lucro`);
   $('#resumo').innerHTML = rotas.length ? partes.join(' · ') + '. Ordenadas pelo lucro líquido.' : '';
   $('#busca-contagem').textContent = rotas.length ? `${out.length} ${out.length === 1 ? 'rota' : 'rotas'}` : '';
   sincronizarSegmentado();
+  // busca que cai num item só: o ícone dele aparece na frente do campo
+  const achados = f.busca ? [...new Map(out.map(r => [r.cat + '/' + r.id, r])).values()] : [];
+  const lupa = $('#busca-icone');
+  const chave = achados.length === 1 ? achados[0].cat + '/' + achados[0].id : '';
+  if (lupa.dataset.chave !== chave) {
+    lupa.dataset.chave = chave;
+    lupa.innerHTML = chave ? iconeItem(achados[0].cat, achados[0].id, achados[0].item) : icone('search');
+  }
   $('#gold-dica').textContent = f.gold ? `= ${gold(f.gold)} de gold` : ($('#f-gold').value ? 'não entendi o valor' : 'vazio = não filtra por gold');
   desenharLista();
   if (rotas.length && !out.length) {
@@ -246,24 +295,24 @@ function desenharLista() {
         <div class="esq"><span class="pos">#${i + 1}</span><span class="etiqueta">${esc(CATEGORIA[r.cat] || r.cat)}</span></div>
         <span class="conf conf-${r.confianca}" title="${esc(confTexto(r))}">Confiança ${NIVEL[r.confianca]}</span>
       </div>
-      <h3>${esc(r.item)}</h3>
+      <h3 class="com-ic">${iconeItem(r.cat, r.id, r.item, 'g')}<span>${esc(r.item)}</span></h3>
       <div class="stat" role="group" aria-label="Lucro líquido: ${num(r.liquido_ajustado)} Divine">
         <div class="stat-valor"><span class="numero">${num(r.liquido_ajustado)}</span><span class="unidade">div</span></div>
         <p class="stat-rotulo">Lucro líquido · ${num(r.lucro_div)} div de lucro − ${horas(r.horas_total)} de farm em gold</p>
         <div class="stat-variacao"><span class="bolha">${icone('trending-up')}</span><span><span class="mais">+${pct(r.margem_bruta)}</span> de margem${pior}</span></div>
       </div>
       <div class="rota">
-        <div class="lado"><span class="olho">Compra no par</span><b>${B}</b><div class="preco">${precoCurto(r.preco_compra, r.comprar_em)}</div></div>
+        <div class="lado"><span class="olho">Compra no par</span><b>${moeda(r.comprar_em)}</b><div class="preco">${precoCurto(r.preco_compra, r.comprar_em)}</div></div>
         <span class="seta">${icone('arrow-right')}</span>
-        <div class="lado venda"><span class="olho">Vende no par</span><b>${S}</b><div class="preco">${precoCurto(r.preco_venda, r.vender_em)}</div></div>
+        <div class="lado venda"><span class="olho">Vende no par</span><b>${moeda(r.vender_em)}</b><div class="preco">${precoCurto(r.preco_venda, r.vender_em)}</div></div>
       </div>
       <div class="metricas">
-        <div class="metrica"><span class="olho">Investe</span><span class="valor" title="${num(r.pedido_moeda)} ${B}">${num(r.pedido_moeda)} ${B}</span></div>
+        <div class="metrica"><span class="olho">Investe</span><span class="valor" title="${num(r.pedido_moeda)} ${B}">${num(r.pedido_moeda)} ${iconeMoeda(r.comprar_em)}</span></div>
         <div class="metrica"><span class="olho">Custa de gold</span><span class="valor">${gold(r.gold_total)}</span></div>
         <div class="metrica"><span class="olho">Vale de farm</span><span class="valor">${horas(r.horas_total)}</span></div>
         <div class="metrica"><span class="olho">Quantidade</span><span class="valor">${inteiro(Math.max(1, Math.floor(r.pedido_itens)))} un.</span></div>
         <div class="metrica"><span class="olho">Margem</span><span class="valor">${pct(r.margem_bruta)}</span></div>
-        <div class="metrica"><span class="olho">Volume/dia</span><span class="valor" title="Divine por dia no par de compra / de venda">${inteiro(r.vol_compra)} / ${inteiro(r.vol_venda)}</span></div>
+        <div class="metrica"><span class="olho">Volume/dia</span><span class="valor" title="Divine por dia no par de compra / de venda (${B} / ${S})">${inteiro(r.vol_compra)} / ${inteiro(r.vol_venda)}</span></div>
       </div>
       <div>
         <div class="progresso-cab"><span>Dias com lucro</span><span class="mono">${r.dias_positivos}/${r.dias_conferidos}</span></div>
@@ -304,8 +353,17 @@ function ligarSpotlight() {
 
 // Segmented Control da confiança: escreve no <select id="f-conf"> (que continua sendo a fonte do valor)
 function sincronizarSegmentado() {
-  const v = $('#f-conf').value;
-  document.querySelectorAll('#seg-conf [data-valor]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.valor === v)));
+  for (const [seg, sel] of [['#seg-conf', '#f-conf'], ['#seg-moeda', '#f-moeda']]) {
+    const v = $(sel).value;
+    document.querySelectorAll(seg + ' [data-valor]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.valor === v)));
+  }
+}
+// botões do filtro de moeda: ícone + nome (o ícone vem do cache local, como nos cartões)
+function desenharFiltroMoeda() {
+  document.querySelectorAll('#seg-moeda [data-valor]').forEach(b => {
+    const m = b.dataset.valor;
+    if (m) b.innerHTML = `${iconeMoeda(m)}<span>${NOME[m]}</span>`;
+  });
 }
 
 // ---------------------------------------------------------------------------------------------- passo a passo
@@ -319,7 +377,8 @@ function abrirPassos(r) {
   const tg = cfg.taxa_gold || { divine: 800, chaos: 160, exalted: 120 };
   const farm = cfg.farm || { gold_por_hora: 200000, divine_por_hora: 1 };
   const T = taxasDivine();
-  const B = NOME[r.comprar_em], S = NOME[r.vender_em], X = esc(r.item);
+  const Bt = NOME[r.comprar_em], St = NOME[r.vender_em], Xt = esc(r.item);
+  const B = moeda(r.comprar_em), S = moeda(r.vender_em), X = itemIc(r);   // nome com o ícone na frente
   const ex = novoExplicador();
   const f = filtros();
   const N = Math.max(1, Math.floor(r.pedido_itens));
@@ -341,8 +400,8 @@ function abrirPassos(r) {
   passo('Entenda a jogada', `<p>Você vai comprar <span class="n">${inteiro(N)} ${X}</span> pagando em ${ex.t(r.comprar_em)} e revender
     cada um por ${ex.t(r.vender_em)}, tudo na ${ex.t('exchange')}. O mesmo item está mais barato no ${ex.t('par')} ${B} do que no par ${S};
     a diferença (a ${ex.t('margem')}, de <span class="n">${pct(r.margem_bruta)}</span>) é o seu lucro.</p>
-    <p>Se tudo sair como nas médias, sobram <span class="n">${num(r.lucro_div)} Divine</span>; tirando o ${ex.t('gold')} gasto nas ordens
-    (<span class="n">${gold(r.gold_total)}</span>, que valem ${horas(r.horas_total)} de farm), o ${ex.t('liquido')} é <span class="n">${num(r.liquido_ajustado)} Divine</span>.</p>`
+    <p>Se tudo sair como nas médias, sobram <span class="n">${num(r.lucro_div)} ${moeda('divine')}</span>; tirando o ${ex.t('gold')} gasto nas ordens
+    (<span class="n">${gold(r.gold_total)}</span>, que valem ${horas(r.horas_total)} de farm), o ${ex.t('liquido')} é <span class="n">${num(r.liquido_ajustado)} ${moeda('divine')}</span>.</p>`
     + (r.comprar_em !== 'chaos' && r.vender_em !== 'chaos' ? `<p class="fraco pequeno">Para ter ideia de valor: ${ex.t('chaos')} é a moeda do meio, que não entra nesta rota.</p>` : ''));
 
   // 2. conferir antes
@@ -365,16 +424,16 @@ function abrirPassos(r) {
 
   // 4. separar a moeda
   if (r.comprar_em === 'divine') {
-    passo(`Separe os Divine`, `<p>Você vai precisar de uns <span class="n">${num(r.pedido_moeda)} Divine</span> no inventário ou no baú para pagar a compra.</p>`);
+    passo(`Separe os ${moeda('divine')}`, `<p>Você vai precisar de uns <span class="n">${num(r.pedido_moeda)} ${moeda('divine')}</span> no inventário ou no baú para pagar a compra.</p>`);
   } else {
     passo(`Separe os ${B} da compra`, `<p>Você vai pagar em ${B}: precisa de uns <span class="n">${inteiro(r.pedido_moeda)} ${B}</span>
-      (≈ <span class="n">${num(r.pedido_div)} Divine</span>).</p>
+      (≈ <span class="n">${num(r.pedido_div)} ${moeda('divine')}</span>).</p>
       <ul>
         <li><b>Já tem esses ${B} guardados?</b> Pule este passo. Assim você nem gasta o gold da troca (<span class="n">${gold(goldConv)}</span>)
-          e o lucro líquido sobe para uns <span class="n">${num(liqSemConv)} Divine</span>.</li>
-        <li><b>Só tem Divine?</b> Troque na própria Currency Exchange: em <b>"I want"</b> escolha ${B}, em <b>"I have"</b> escolha Divine.
-          A cotação de referência é <span class="n">1 Divine ≈ ${num(T[r.comprar_em])} ${B}</span>, ou seja,
-          <b>I Want</b> <span class="n">${inteiro(r.pedido_moeda)} ${B}</span> e <b>I Have</b> <span class="n">${inteiro(Math.ceil(r.pedido_moeda / T[r.comprar_em]))} Divine</span>.
+          e o lucro líquido sobe para uns <span class="n">${num(liqSemConv)} ${moeda('divine')}</span>.</li>
+        <li><b>Só tem Divine?</b> Troque na própria Currency Exchange: em <b>"I want"</b> escolha ${B}, em <b>"I have"</b> escolha ${moeda('divine')}.
+          A cotação de referência é <span class="n">1 ${moeda('divine')} ≈ ${num(T[r.comprar_em])} ${B}</span>, ou seja,
+          <b>I Want</b> <span class="n">${inteiro(r.pedido_moeda)} ${B}</span> e <b>I Have</b> <span class="n">${inteiro(Math.ceil(r.pedido_moeda / T[r.comprar_em]))} ${moeda('divine')}</span>.
           Essa ordem custa uns <span class="n">${gold(goldConv)}</span> de gold (${inteiro(tg[r.comprar_em])} por ${B} pedido, valor do ${ex.t('handoff')}, ainda não conferido no jogo).</li>
       </ul>`);
   }
@@ -419,23 +478,23 @@ function abrirPassos(r) {
       <li>Para vender rápido, use a proporção do topo do livro. Para ganhar um pouco mais, peça um pouco acima e tenha paciência.</li>
       <li>Essa ordem custa uns <span class="n">${gold(goldVenda)}</span> de gold (${inteiro(tg[r.vender_em])} por ${S} pedido).</li>
     </ul>
-    <div class="ok">${icone('check')}<span>Quando a ordem encher, recolha os ${S}. Se tudo sair na média: <b>${num(r.lucro_div)} Divine</b> de lucro, ${num(r.liquido_ajustado)} líquidos depois do gold.</span></div>`);
+    <div class="ok">${icone('check')}<span>Quando a ordem encher, recolha os ${S}. Se tudo sair na média: <b>${num(r.lucro_div)} ${moeda('divine')}</b> de lucro, ${num(r.liquido_ajustado)} líquidos depois do gold.</span></div>`);
 
   // 7. se não vender
   passo('E se não vender?', `<ul>
     <li><b>Espere algumas horas.</b> Os preços daqui são médias do dia; o livro de ordens anda devagar em alguns horários.</li>
     <li><b>Ajuste aos poucos</b> para perto do topo do livro, mas não abaixo do piso (<span class="n">${num(psMin)} ${S}</span>). Lembre que cancelar e refazer a ordem cobra gold de novo.</li>
-    <li><b>O preço caiu de vez?</b> Segure os itens e confira de novo amanhã, ou venda no par em que estiver melhor (clique em Atualizar e busque "${X}").</li>
+    <li><b>O preço caiu de vez?</b> Segure os itens e confira de novo amanhã, ou venda no par em que estiver melhor (clique em Atualizar e busque "${Xt}").</li>
     <li><b>Não corra atrás do prejuízo:</b> uma rota que deu errado não fica certa comprando mais.</li>
   </ul>`);
 
   // 8. fechar o ciclo
-  passo('Feche o ciclo e anote', `<p>${r.vender_em === 'divine' ? 'Você terminou com Divine, a régua do lucro: compare com o que tinha no começo.' :
+  passo('Feche o ciclo e anote', `<p>${r.vender_em === 'divine' ? `Você terminou com ${moeda('divine')}, a régua do lucro: compare com o que tinha no começo.` :
     `Você terminou com ${S}. Se quiser voltar para Divine, troque na Currency Exchange (isso custa mais um pouco de gold, que a conta daqui não incluiu).`}</p>
     <p>Anote no Obsidian, na nota <b>PoE2 - Flipping</b>, seção "Anotações do Nate": o preço que você pagou, o que vendeu e a taxa de gold que o jogo mostrou.
     Assim dá para corrigir as contas do poe2-flip com o valor real.</p>`);
 
-  $('#passos-titulo').textContent = r.item;
+  $('#passos-titulo').innerHTML = `<span class="com-ic">${iconeItem(r.cat, r.id, r.item, 'gg')}<span>${esc(r.item)}</span></span>`;
   $('#passos-sub').innerHTML = `Comprar no par <b>${B}</b> e vender no par <b>${S}</b> · confiança <b>${NIVEL[r.confianca]}</b>`;
   $('#passos-corpo').innerHTML = `
     <div class="resumo-rota">
@@ -492,6 +551,7 @@ async function buscarEstado() {
     const r = await fetch('/api/estado', { cache: 'no-store' });
     estado = await r.json();
     desenharCabecalho();
+    if (estado.icones) recarregarIcones(estado.icones.versao);
     if (estado.programa) renderPrograma(estado.programa);
     if (estado.carregado_em !== ultimaCarga) {
       const primeira = ultimaCarga === null;
@@ -505,7 +565,7 @@ async function buscarEstado() {
   } catch (e) {
     if (!reabrindo) $('#erro').textContent = 'O app parou de responder. Feche a janela e abra o Flipping PoE2 de novo.';
   }
-  timerEstado = setTimeout(buscarEstado, estado && estado.atualizando ? 1500 : 20000);
+  timerEstado = setTimeout(buscarEstado, estado && estado.atualizando ? 1500 : estado?.icones?.baixando ? 3000 : 20000);
 }
 
 async function pedirAtualizacao() {
@@ -616,11 +676,14 @@ document.addEventListener('DOMContentLoaded', () => {
   carregarFiltros();
   let atraso;
   for (const id of ['#f-busca', '#f-gold']) $(id).addEventListener('input', () => { clearTimeout(atraso); atraso = setTimeout(() => { salvarFiltros(); aplicar(); }, 150); });
-  for (const id of ['#f-conf', '#f-encolher']) $(id).addEventListener('change', () => { salvarFiltros(); aplicar(); });
-  document.querySelectorAll('#seg-conf [data-valor]').forEach(b => b.addEventListener('click', () => {
-    $('#f-conf').value = b.dataset.valor;
-    $('#f-conf').dispatchEvent(new Event('change'));
-  }));
+  for (const id of ['#f-conf', '#f-moeda', '#f-encolher']) $(id).addEventListener('change', () => { salvarFiltros(); aplicar(); });
+  for (const [seg, sel] of [['#seg-conf', '#f-conf'], ['#seg-moeda', '#f-moeda']]) {
+    document.querySelectorAll(seg + ' [data-valor]').forEach(b => b.addEventListener('click', () => {
+      $(sel).value = b.dataset.valor;
+      $(sel).dispatchEvent(new Event('change'));
+    }));
+  }
+  desenharFiltroMoeda();
   sincronizarSegmentado();
   ligarSpotlight();
   $('#btn-atualizar').addEventListener('click', pedirAtualizacao);

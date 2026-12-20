@@ -129,7 +129,8 @@ release uma vez "na mão" (no Linux: `./instalar.sh`); dali em diante, as versõ
 
 1. Digite o seu gold no campo **Seu gold** (ex.: `189000`, `189 mil` ou `189k`). Rotas que custam mais gold somem
    (ou aparecem em tamanho menor, se marcar a caixinha).
-2. Use a busca para filtrar por item. Comece por rotas de **confiança alta**.
+2. Use a busca para filtrar por item e **Moeda da rota** (Todas, Divine, Exalted ou Chaos) para ver só as rotas que
+   compram ou vendem naquela moeda. Comece por rotas de **confiança alta**.
 3. Clique em **Como fazer** no card: abre o passo a passo com quantidades, preço-teto de compra, preço-piso de venda
    e o que fazer se não vender. Os termos do jogo são explicados na primeira vez que aparecem; tem também o botão
    **Glossário**.
@@ -149,11 +150,32 @@ portados para HTML/CSS puro (a tela não usa React), com a origem anotada no top
 | `21st:alwkala/progress` (Progress Bar) | barra de "dias com lucro" e a barra do "Atualizando…" |
 | `21st:sean0205/c-stepper-15` (Vertical Titled Stepper) | passo a passo do "Como fazer" |
 | `21st:sean0205/c-input-group-25` (Search Input with Results Count) | busca por item com a contagem de rotas |
-| `21st:adobe/css-segmentedcontrol` (Segmented Control) | confiança mínima |
+| `21st:adobe/css-segmentedcontrol` (Segmented Control) | confiança mínima e moeda da rota (com o ícone de cada moeda) |
 | `21st:redrob-labs/alert` (Alert) | aviso da data dos dados, faixa de carregamento e erros |
 
 Layout: filtros e aviso dos dados numa coluna à esquerda (vão para cima em telas estreitas) e os cards à direita.
-Fontes Inter + Geist Mono (OFL) e ícones Lucide (ISC) continuam embutidos: nada é baixado ao abrir.
+Fontes Inter + Geist Mono (OFL) e ícones Lucide (ISC) continuam embutidos: nada é baixado ao abrir. Os ícones dos
+itens do jogo são outra coisa: vêm do cache local (veja "Ícones das moedas e dos itens").
+
+## Ícones das moedas e dos itens
+
+Cada moeda e cada item (Divine, Exalted, Chaos, Orb of Alchemy, Reaver Catalyst, Uncut Support Gem…) aparece com o
+ícone dele nos cards, no passo a passo "Como fazer", na busca (quando ela cai num item só) e no filtro de moeda.
+
+- **De onde vêm:** do próprio poe.ninja, a mesma fonte dos preços. O overview de cada categoria já traz a URL da
+  imagem de cada item (campo `image`, servido de `assets.poe.ninja`). O programa usa essa URL; não inventa endereço.
+- **Baixados uma vez só**, em segundo plano, para o cache local (nome estável por item, ex.: `Currency__divine.webp`):
+  - Linux: `~/.cache/poe2-flipping/icones/`
+  - Windows: `%LOCALAPPDATA%\PoeFlipping\icones\`
+
+  Ao abrir de novo, tudo sai do cache, sem internet. Só vai à rede um item novo que ainda não tem ícone (no máximo
+  1 leitura do overview por categoria a cada 6 horas, e o download só daquele ícone). Apagar a pasta é seguro: os
+  ícones voltam na próxima abertura.
+- **Sem internet ou sem ícone:** aparece uma plaquinha discreta com a inicial do nome (no tom verde e preto do tema).
+  A tela continua funcionando normalmente.
+- **Direitos:** as imagens dos itens são da **Grinding Gear Games**. Por isso **nenhuma imagem do jogo está neste
+  repositório nem dentro do programa**: elas ficam só no cache local de quem usa, baixadas da URL da fonte. Detalhes
+  no comentário do topo de `icones.go`.
 
 ## De onde vêm os números
 
@@ -206,6 +228,7 @@ A versão fica na constante `Versao` em `main.go` (é ela que a atualização au
 |---|---|
 | `main.go` | abre o servidor local (só 127.0.0.1) e a janela |
 | `servidor.go` | API da tela, estado, Atualizar (preços) em segundo plano, roda o `poe2-flip` |
+| `icones.go`, `icones_test.go` | ícones dos itens: URL do poe.ninja, cache local (nada do jogo no repositório) e `/api/icone/…` |
 | `atualizacao.go`, `atualizacao_test.go` | atualização automática do programa pelo GitHub Releases (versões, SHA256, troca segura) |
 | `scripts/publicar.sh` | publica uma versão nova (build, SHA256SUMS, latest.json, release com o `gh`) |
 | `fonte_nativa.go`, `config_flip.go` | a conta do `poe2-flip` em Go, para quando ele não existe (Windows) |
