@@ -1,2 +1,5 @@
+dist/
+rsrc_windows_*.syso
+winres/.winres-versao.json
 __pycache__/
 *.pyc

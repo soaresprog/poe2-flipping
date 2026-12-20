@@ -461,7 +461,7 @@ async function buscarEstado() {
       if (m && rotasVisiveis[+m[1] - 1]) abrirPassos(rotasVisiveis[+m[1] - 1]);
     }
   } catch (e) {
-    $('#erro').textContent = 'O servidor do app não está respondendo. Feche e abra de novo com o comando poe2-flipping.';
+    $('#erro').textContent = 'O app parou de responder. Feche a janela e abra o Flipping PoE2 de novo.';
   }
   timerEstado = setTimeout(buscarEstado, estado && estado.atualizando ? 1500 : 20000);
 }
