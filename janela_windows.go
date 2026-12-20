@@ -6,6 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -14,6 +17,62 @@ import (
 )
 
 func prepararJanela() {}
+
+// janela aberta (WebView2) ou Edge em modo app, para fechar ao reabrir o
+// programa depois de uma atualização
+var (
+	janelaMu    sync.Mutex
+	janelaAtual webview2.WebView
+	edgeCmd     *exec.Cmd
+)
+
+// fecharJanela fecha a janela (para reabrir o programa já atualizado).
+func fecharJanela() {
+	janelaMu.Lock()
+	w, cmd := janelaAtual, edgeCmd
+	janelaMu.Unlock()
+	if w != nil {
+		w.Dispatch(func() { w.Terminate() })
+	}
+	if cmd != nil && cmd.Process != nil {
+		cmd.Process.Kill()
+	}
+}
+
+// reiniciarPrograma abre a versão (nova) do .exe e este processo termina em
+// seguida (o main() sai depois). O novo espera este fechar antes de abrir a
+// janela, para não brigar pela pasta de dados do WebView2.
+func reiniciarPrograma(exe string) error {
+	if exe == "" {
+		return errors.New("caminho do programa desconhecido")
+	}
+	args := []string{}
+	for i := 1; i < len(os.Args); i++ { // não repete um -reiniciado-de antigo
+		if a := os.Args[i]; a == "-reiniciado-de" || a == "--reiniciado-de" {
+			i++
+		} else if !strings.HasPrefix(a, "-reiniciado-de=") && !strings.HasPrefix(a, "--reiniciado-de=") {
+			args = append(args, a)
+		}
+	}
+	args = append(args, "-reiniciado-de", strconv.Itoa(os.Getpid()))
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = filepath.Dir(exe)
+	return cmd.Start()
+}
+
+// aguardarProcessoAnterior: depois de reiniciar, espera o processo antigo
+// terminar (até 15 s).
+func aguardarProcessoAnterior(pid int) {
+	if pid <= 0 {
+		return
+	}
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return
+	}
+	defer windows.CloseHandle(h)
+	windows.WaitForSingleObject(h, 15000)
+}
 
 // abrirJanela abre a interface numa janela própria usando o WebView2 (o motor
 // do Edge que já vem no Windows 10/11). Bloqueia até a janela fechar.
@@ -38,6 +97,14 @@ func abrirJanela(url string, navegador bool) error {
 			"(grátis, site da Microsoft: go.microsoft.com/fwlink/p/?LinkId=2124703) e abra o programa de novo.")
 	}
 	defer w.Destroy()
+	janelaMu.Lock()
+	janelaAtual = w
+	janelaMu.Unlock()
+	defer func() {
+		janelaMu.Lock()
+		janelaAtual = nil
+		janelaMu.Unlock()
+	}()
 	w.SetSize(760, 520, webview2.HintMin)
 	w.Navigate(url)
 	w.Run()
@@ -52,7 +119,18 @@ func navegadorApp(url string) error {
 	} {
 		if _, err := os.Stat(edge); err == nil {
 			perfil := filepath.Join(pastaDados(), "perfil-edge")
-			return exec.Command(edge, "--app="+url, "--user-data-dir="+perfil, "--no-first-run").Run()
+			cmd := exec.Command(edge, "--app="+url, "--user-data-dir="+perfil, "--no-first-run")
+			if err := cmd.Start(); err != nil {
+				return err
+			}
+			janelaMu.Lock()
+			edgeCmd = cmd
+			janelaMu.Unlock()
+			err := cmd.Wait()
+			janelaMu.Lock()
+			edgeCmd = nil
+			janelaMu.Unlock()
+			return err
 		}
 	}
 	return errors.New("não achei o Microsoft Edge")

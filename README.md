@@ -42,9 +42,10 @@ Opções do programa (para quem usa o terminal):
 Dá para abrir já filtrado (modo `-servidor` ou `-navegador`): `http://127.0.0.1:8790/?gold=189000&busca=rune&conf=0`
 (`conf`: 0 = todas, 1 = média ou alta, 2 = só alta).
 
-## Como atualizar os dados
+## Como atualizar os dados (preços)
 
-Clique em **Atualizar** no canto de cima. A tela continua funcionando enquanto ele busca (pode levar até 3 minutos).
+Clique em **Atualizar** no canto de cima. Esse botão **só busca preços novos**; ele não troca o programa (para isso,
+veja "Atualização do programa" logo abaixo). A tela continua funcionando enquanto ele busca (pode levar até 3 minutos).
 
 - Se a coleta guardada tiver **menos de 1 hora**, ele reaproveita (o poe.ninja só muda mais ou menos 1 vez por hora)
   e avisa na tela. Assim o programa não fica batendo no site à toa.
@@ -53,6 +54,76 @@ Clique em **Atualizar** no canto de cima. A tela continua funcionando enquanto e
 
 **Atenção:** os números são médias de negócios já fechados (poe.ninja), não o preço ao vivo. Confira no jogo
 (segure Alt em cima do Market Ratio para ver o livro de ordens) antes de operar.
+
+## Atualização do programa (automática)
+
+O programa se atualiza sozinho pelo GitHub Releases do repositório público
+[soaresprog/poe2-flipping](https://github.com/soaresprog/poe2-flipping), igual ao Go Nate. Isso é separado do botão
+**Atualizar** (que só mexe nos preços).
+
+**Como você (ou o amigo no Windows) recebe uma versão nova:**
+
+1. Ao abrir, o programa procura uma versão nova **em segundo plano**. No canto de cima aparece a versão (ex.: `v2.1.0`)
+   com uma rodinha e "verificando…"; a tela continua funcionando normalmente.
+2. Se houver versão nova, aparece um aviso no canto de baixo da janela: **"Versão X do Flipping PoE2 disponível"**, com
+   as novidades e os botões **Atualizar agora** e **Depois**. "Depois" esconde o aviso até fechar o programa; para
+   ver de novo, clique na versão no topo (que fica verde, escrito "vX disponível").
+3. Em **Atualizar agora**, o programa baixa a versão nova, **confere o SHA256** com o da release e só então troca o
+   arquivo. Se o download vier diferente, nada é trocado e o aviso mostra o erro.
+4. O programa fecha e abre de novo sozinho, já na versão nova (uns segundos).
+   - **Linux:** o arquivo `~/.local/bin/poe2-flipping` é trocado na hora.
+   - **Windows:** o `PoeFlipping.exe` em uso é renomeado para `PoeFlipping.exe.old`, o novo vai no lugar e o `.old` é
+     apagado na próxima vez que o programa abre. Se a troca falhar, o arquivo antigo volta. Dica: deixe o `.exe`
+     numa pasta sua (Documentos, Área de Trabalho), não em `Arquivos de Programas`, senão ele não tem permissão para
+     se trocar.
+5. Sem internet, ou se ainda não existir nenhuma release, ele não mostra nada (só anota no log).
+
+Clicar na versão no topo procura de novo na hora. Para desligar a procura automática, abra com a variável
+`POE2_FLIPPING_SEM_ATUALIZACAO=1`.
+
+## Como publicar uma versão nova
+
+Tudo pelo script `scripts/publicar.sh` (precisa do `gh` logado na conta `soaresprog`; ele já está).
+
+1. Faça as mudanças e teste: `go test ./...` e `./build.sh linux && ./instalar.sh`.
+2. Suba a versão na constante `Versao` em `main.go` (versão semântica `X.Y.Z`, ex.: `"2.1.0"` → `"2.2.0"`).
+   Ela precisa ser **maior** que a última publicada.
+3. Faça o commit e o push:
+   ```bash
+   git add -A && git commit -m "Flipping PoE2 2.2.0: o que mudou" && git push
+   ```
+4. Publique:
+   ```bash
+   scripts/publicar.sh "O que mudou nesta versão"     # notas na linha de comando
+   scripts/publicar.sh -f notas.md                     # notas num arquivo
+   scripts/publicar.sh                                  # notas = commits desde a última versão
+   ```
+   O script confere que a versão é maior que a última release, que não há mudanças sem commit e que o seu commit é
+   igual ao `origin/main`; roda os testes; compila os dois programas (`./build.sh`); calcula o SHA256 de cada um
+   (`SHA256SUMS.txt`); monta o `latest.json` (versão, notas, links e hashes) em `dist/release-vX.Y.Z/`; mostra tudo
+   e **pergunta antes de publicar**. Respondendo `s`, cria a release `vX.Y.Z` com o `gh` e anexa os arquivos.
+5. Pronto: quem abrir o programa (Linux ou Windows) vê o aviso "Atualizar agora". Para o seu próprio PC, também dá
+   para rodar `./instalar.sh` direto.
+
+O programa lê sempre
+`https://github.com/soaresprog/poe2-flipping/releases/latest/download/latest.json` (a última release publicada).
+Exemplo do `latest.json`:
+
+```json
+{
+  "versao": "2.2.0",
+  "notas": "- o que mudou",
+  "data": "2026-12-20T12:00:00Z",
+  "arquivos": {
+    "windows-amd64": { "nome": "PoeFlipping.exe", "url": "https://github.com/.../PoeFlipping.exe", "sha256": "…" },
+    "linux-amd64":   { "nome": "poe2-flipping",   "url": "https://github.com/.../poe2-flipping",   "sha256": "…" }
+  }
+}
+```
+
+**Importante:** cópias feitas antes desta mudança (o `PoeFlipping.exe` que já foi mandado para amigos, e o
+`~/.local/bin/poe2-flipping` instalado antes) não sabem se atualizar. Elas precisam receber o programa da primeira
+release uma vez "na mão" (no Linux: `./instalar.sh`); dali em diante, as versões novas chegam sozinhas.
 
 ## Como usar
 
@@ -123,18 +194,20 @@ Precisa do Go (já instalado pelo brew). A janela Qt do Linux é compilada num c
 ./build.sh linux      # só o Linux
 ./build.sh windows    # só o .exe
 ./build.sh janela     # recompila a janela Qt e o Linux
-go test ./...         # confere se a conta em Go bate com a do poe2-flip
+go test ./...         # confere a conta em Go (bate com a do poe2-flip) e a atualização (versões, SHA256, troca)
 ```
 
 Saída em `dist/`: `poe2-flipping` (Linux), `PoeFlipping.exe` (Windows) e `poe2-flipping.png` (ícone).
-A versão fica na constante `Versao` em `main.go`.
+A versão fica na constante `Versao` em `main.go` (é ela que a atualização automática compara).
 
 ## Arquivos
 
 | Arquivo | Para quê |
 |---|---|
 | `main.go` | abre o servidor local (só 127.0.0.1) e a janela |
-| `servidor.go` | API da tela, estado, Atualizar em segundo plano, roda o `poe2-flip` |
+| `servidor.go` | API da tela, estado, Atualizar (preços) em segundo plano, roda o `poe2-flip` |
+| `atualizacao.go`, `atualizacao_test.go` | atualização automática do programa pelo GitHub Releases (versões, SHA256, troca segura) |
+| `scripts/publicar.sh` | publica uma versão nova (build, SHA256SUMS, latest.json, release com o `gh`) |
 | `fonte_nativa.go`, `config_flip.go` | a conta do `poe2-flip` em Go, para quando ele não existe (Windows) |
 | `janela_linux.go`, `janela-linux/` | janela Qt WebEngine (embutida no binário) e plano B do navegador |
 | `janela_windows.go`, `winres/` | janela WebView2, ícone e dados do `.exe` |

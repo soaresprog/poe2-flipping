@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -390,23 +391,33 @@ func hostLocal(r *http.Request) bool {
 	return h == "127.0.0.1" || h == "localhost"
 }
 
-func rotas(e *Estado, web fs.FS) http.Handler {
+// pedidoDaPagina: só a própria página pode pedir ações (cabeçalho próprio:
+// outro site não consegue mandar sem CORS).
+func pedidoDaPagina(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get("X-Poe2-Flipping") != "1" {
+		responderJSON(w, 403, map[string]string{"erro": "pedido recusado"})
+		return false
+	}
+	return true
+}
+
+func rotas(e *Estado, web fs.FS, programa *atualizador) http.Handler {
 	mime.AddExtensionType(".ttf", "font/ttf")
 	mime.AddExtensionType(".js", "text/javascript; charset=utf-8")
 	arquivos := http.FileServer(http.FS(web))
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/estado", func(w http.ResponseWriter, r *http.Request) {
 		e.tocar()
-		responderJSON(w, 200, e.foto())
+		foto := e.foto()
+		foto["programa"] = programa.resumo() // atualização do programa (separada dos preços)
+		responderJSON(w, 200, foto)
 	})
 	mux.HandleFunc("GET /api/saude", func(w http.ResponseWriter, r *http.Request) {
 		responderJSON(w, 200, map[string]any{"ok": true, "app": "poe2-flipping", "versao": Versao, "programa": "go"})
 	})
 	mux.HandleFunc("POST /api/atualizar", func(w http.ResponseWriter, r *http.Request) {
 		e.tocar()
-		// Só a própria página pode pedir (cabeçalho próprio: outro site não consegue mandar sem CORS).
-		if r.Header.Get("X-Poe2-Flipping") != "1" {
-			responderJSON(w, 403, map[string]string{"erro": "pedido recusado"})
+		if !pedidoDaPagina(w, r) {
 			return
 		}
 		var corpo struct {
@@ -415,6 +426,43 @@ func rotas(e *Estado, web fs.FS) http.Handler {
 		json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&corpo)
 		iniciou := e.atualizar(false, corpo.Forcar)
 		responderJSON(w, 202, map[string]any{"iniciou": iniciou, "atualizando": true})
+	})
+	// ---- atualização do PROGRAMA (atualizacao.go). Não confundir com o
+	// /api/atualizar acima, que só busca os preços.
+	mux.HandleFunc("GET /api/programa", func(w http.ResponseWriter, r *http.Request) {
+		responderJSON(w, 200, programa.resumo())
+	})
+	mux.HandleFunc("POST /api/programa/verificar", func(w http.ResponseWriter, r *http.Request) {
+		if !pedidoDaPagina(w, r) {
+			return
+		}
+		// em segundo plano: a tela acompanha pelo GET /api/programa
+		pronto := make(chan struct{})
+		go func() {
+			ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancelar()
+			programa.verificar(ctx)
+			close(pronto)
+		}()
+		select { // quase sempre responde já com o resultado; se demorar, com "verificando"
+		case <-pronto:
+		case <-time.After(1500 * time.Millisecond):
+		}
+		responderJSON(w, 200, programa.resumo())
+	})
+	mux.HandleFunc("POST /api/programa/atualizar", func(w http.ResponseWriter, r *http.Request) {
+		if !pedidoDaPagina(w, r) {
+			return
+		}
+		// baixa, confere o SHA256 e troca o arquivo do programa; depois reabre
+		ctx, cancelar := context.WithTimeout(r.Context(), 15*time.Minute)
+		defer cancelar()
+		if err := programa.atualizar(ctx); err != nil {
+			responderJSON(w, 500, map[string]any{"erro": err.Error(), "programa": programa.resumo()})
+			return
+		}
+		responderJSON(w, 200, map[string]any{"ok": true, "reiniciando": true, "programa": programa.resumo()})
+		pedirReinicio()
 	})
 	mux.Handle("GET /", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.tocar()

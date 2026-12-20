@@ -9,9 +9,54 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 )
+
+// processo da janela aberta (Qt ou navegador em modo app), para fechar ao
+// reabrir o programa depois de uma atualização
+var (
+	janelaMu  sync.Mutex
+	janelaCmd *exec.Cmd
+)
+
+// rodarJanela roda o processo da janela e guarda quem é, até ele fechar.
+func rodarJanela(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	janelaMu.Lock()
+	janelaCmd = cmd
+	janelaMu.Unlock()
+	err := cmd.Wait()
+	janelaMu.Lock()
+	janelaCmd = nil
+	janelaMu.Unlock()
+	return err
+}
+
+// fecharJanela fecha a janela (para reabrir o programa já atualizado).
+func fecharJanela() {
+	janelaMu.Lock()
+	cmd := janelaCmd
+	janelaMu.Unlock()
+	if cmd != nil && cmd.Process != nil {
+		cmd.Process.Signal(syscall.SIGTERM)
+	}
+}
+
+// reiniciarPrograma troca este processo pela versão (nova) do programa, com
+// os mesmos argumentos.
+func reiniciarPrograma(exe string) error {
+	if exe == "" {
+		return errors.New("caminho do programa desconhecido")
+	}
+	return syscall.Exec(exe, append([]string{exe}, os.Args[1:]...), os.Environ())
+}
+
+// no Linux o exec troca o próprio processo: não há processo anterior a esperar
+func aguardarProcessoAnterior(pid int) {}
 
 // A janela Qt WebEngine (janela-linux/janela.cpp, compilada pelo build.sh) e o
 // ícone vão dentro do binário: o programa é um arquivo só.
@@ -44,12 +89,12 @@ func abrirJanela(url string, navegador bool) error {
 				cmd := exec.Command(exe, args...)
 				cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 				cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
-				if err = cmd.Run(); !errors.Is(err, syscall.ETXTBSY) {
+				if err = rodarJanela(cmd); !errors.Is(err, syscall.ETXTBSY) {
 					break
 				}
 				time.Sleep(100 * time.Millisecond)
 			}
-			if err == nil {
+			if err == nil || reinicioPedido() { // fechada para reabrir atualizado
 				return nil
 			}
 			var sair *exec.ExitError
@@ -121,7 +166,7 @@ func navegadorApp(url string) error {
 		args := append(c[1:], "--app="+url, "--user-data-dir="+p, "--no-first-run",
 			"--no-default-browser-check", "--class=poe2-flipping", "--window-size=1280,900")
 		log.Printf("abrindo no navegador em modo app: %s", c[len(c)-1])
-		return exec.Command(c[0], args...).Run()
+		return rodarJanela(exec.Command(c[0], args...))
 	}
 	return errors.New("não achei a janela Qt nem um navegador Chromium")
 }

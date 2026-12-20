@@ -3,3 +3,11 @@ rsrc_windows_*.syso
 winres/.winres-versao.json
 __pycache__/
 *.pyc
+# binários soltos (o build vai para dist/, já ignorado)
+/poe2-flipping
+/poe2-flipping.novo
+*.exe
+*.exe.old*
+*.old
+*.test
+.poe2-flipping-atualizacao-*

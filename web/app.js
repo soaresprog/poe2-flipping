@@ -492,6 +492,7 @@ async function buscarEstado() {
     const r = await fetch('/api/estado', { cache: 'no-store' });
     estado = await r.json();
     desenharCabecalho();
+    if (estado.programa) renderPrograma(estado.programa);
     if (estado.carregado_em !== ultimaCarga) {
       const primeira = ultimaCarga === null;
       ultimaCarga = estado.carregado_em;
@@ -502,7 +503,7 @@ async function buscarEstado() {
       if (m && rotasVisiveis[+m[1] - 1]) abrirPassos(rotasVisiveis[+m[1] - 1]);
     }
   } catch (e) {
-    $('#erro').textContent = 'O app parou de responder. Feche a janela e abra o Flipping PoE2 de novo.';
+    if (!reabrindo) $('#erro').textContent = 'O app parou de responder. Feche a janela e abra o Flipping PoE2 de novo.';
   }
   timerEstado = setTimeout(buscarEstado, estado && estado.atualizando ? 1500 : 20000);
 }
@@ -513,6 +514,100 @@ async function pedirAtualizacao() {
     await fetch('/api/atualizar', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Poe2-Flipping': '1' }, body: '{}' });
   } catch (e) { /* o buscarEstado mostra o erro */ }
   buscarEstado();
+}
+
+// ---------------------------------------------------------------------------------------------- versão nova do PROGRAMA
+// Separado de tudo acima: o "Atualizar" do topo só busca preços; aqui é o arquivo do programa que é trocado
+// (atualizacao.go). A procura roda em segundo plano no servidor; a tela só acompanha, sem travar nada.
+let programa = null;          // último resumo de /api/programa
+let reabrindo = false;        // a versão nova foi instalada e o programa está reabrindo
+const ADIAR = 'pf-adiar-versao';
+
+async function apiPrograma(caminho, metodo = 'GET') {
+  const op = { method: metodo, cache: 'no-store' };
+  if (metodo === 'POST') op.headers = { 'Content-Type': 'application/json', 'X-Poe2-Flipping': '1' };
+  const r = await fetch('/api/programa' + caminho, op);
+  const j = await r.json();
+  if (!r.ok && !j.erro) j.erro = 'HTTP ' + r.status;
+  return j;
+}
+
+function renderPrograma(r, recado) {
+  programa = r;
+  const btn = $('#btn-versao');
+  const atual = 'v' + (r.atual || estado?.versao || '');
+  const verificando = r.estado === 'verificando';
+  btn.querySelector('.vp-giro').hidden = !verificando;
+  btn.classList.toggle('tem-nova', !!r.nova && r.estado !== 'pronta');
+  $('#versao-texto').textContent = recado ? `${atual} · ${recado}`
+    : verificando ? `${atual} · verificando…`
+    : r.estado === 'pronta' ? 'reabrindo…'
+    : r.nova ? `v${r.nova.versao} disponível` : atual;
+  btn.title = verificando ? 'Procurando uma versão nova do programa (a tela continua funcionando).'
+    : r.estado === 'desligada' ? 'Versão do programa. A procura automática está desligada (POE2_FLIPPING_SEM_ATUALIZACAO).'
+    : r.nova ? `A versão ${r.nova.versao} do programa está disponível (você está na ${r.atual}). Clique para ver.`
+    : 'Versão do programa. Clique para procurar uma versão nova.';
+  btn.disabled = verificando || r.estado === 'baixando' || r.estado === 'pronta';
+
+  const box = $('#aviso-programa'), st = $('#ap-estado'), ok = $('#ap-atualizar'), depois = $('#ap-depois');
+  if (!r.nova || r.estado === 'nenhuma' || r.estado === 'desligada' || r.estado === 'verificando') { box.hidden = true; return; }
+  $('#ap-titulo').textContent = `Versão ${r.nova.versao} do Flipping PoE2 disponível`;
+  $('#ap-notas').textContent = r.nova.notas || `Você está na versão ${r.atual}.`;
+  st.hidden = true; st.classList.remove('erro');
+  ok.disabled = false; depois.hidden = false;
+  ok.querySelector('span').textContent = 'Atualizar agora';
+  if (r.estado === 'baixando') {
+    st.hidden = false; st.textContent = 'Baixando e conferindo a versão nova… (pode continuar usando a tela)';
+    ok.disabled = true; depois.hidden = true;
+  } else if (r.estado === 'pronta') {
+    st.hidden = false; st.textContent = 'Pronto! Abrindo a versão nova…';
+    ok.disabled = true; depois.hidden = true;
+  } else if (r.estado === 'erro') {
+    st.hidden = false; st.classList.add('erro');
+    st.textContent = 'Não deu para atualizar: ' + (r.erro || 'erro desconhecido') + '. Nada foi trocado.';
+    ok.querySelector('span').textContent = 'Tentar de novo';
+  }
+  const adiado = sessionStorage.getItem(ADIAR) === r.nova.versao;
+  box.hidden = adiado && r.estado === 'disponivel';
+}
+
+// acompanha a procura que o programa faz sozinho ao abrir (ou a pedida pelo botão da versão)
+async function acompanharPrograma() {
+  for (let i = 0; i < 25; i++) {
+    const r = await apiPrograma('').catch(() => null);
+    if (r && r.estado) { renderPrograma(r); if (r.estado !== 'verificando') return r; }
+    await new Promise(ok => setTimeout(ok, 2000));
+  }
+  return programa;
+}
+
+async function procurarVersao() {
+  if (programa?.nova && programa.estado === 'disponivel') { // já tem: só mostra o aviso de novo
+    sessionStorage.removeItem(ADIAR);
+    return renderPrograma(programa);
+  }
+  renderPrograma({ ...(programa || {}), estado: 'verificando' });
+  let r = await apiPrograma('/verificar', 'POST').catch(() => null);
+  if (r && r.estado === 'verificando') r = await acompanharPrograma();
+  if (!r || !r.estado) return renderPrograma({ ...(programa || {}), estado: 'nenhuma' }, 'não deu para procurar');
+  sessionStorage.removeItem(ADIAR);
+  renderPrograma(r, r.nova || r.estado === 'desligada' ? '' : 'é a mais nova (ou sem internet)');
+  if (!r.nova) setTimeout(() => renderPrograma(programa), 5000);
+}
+
+async function atualizarPrograma() {
+  renderPrograma({ ...(programa || {}), estado: 'baixando' });
+  const r = await apiPrograma('/atualizar', 'POST').catch(e => ({ erro: 'sem resposta do programa (' + e.message + ')' }));
+  if (r.erro) return renderPrograma({ ...(r.programa || programa || {}), estado: 'erro', erro: r.erro });
+  reabrindo = true;
+  renderPrograma({ ...(r.programa || programa || {}), estado: 'pronta' });
+  // a janela própria fecha e abre de novo sozinha; no navegador, recarrega quando a versão nova responder
+  const antiga = programa.atual;
+  for (let i = 0; i < 60; i++) {
+    await new Promise(ok => setTimeout(ok, 1000));
+    const s = await fetch('/api/saude', { cache: 'no-store' }).then(x => x.json()).catch(() => null);
+    if (s && s.versao && s.versao !== antiga) return location.reload();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------- início
@@ -530,6 +625,12 @@ document.addEventListener('DOMContentLoaded', () => {
   ligarSpotlight();
   $('#btn-atualizar').addEventListener('click', pedirAtualizacao);
   $('#btn-glossario').addEventListener('click', () => $('#dlg-glossario').showModal());
+  $('#btn-versao').addEventListener('click', procurarVersao);
+  $('#ap-atualizar').addEventListener('click', atualizarPrograma);
+  $('#ap-depois').addEventListener('click', () => {
+    if (programa?.nova) sessionStorage.setItem(ADIAR, programa.nova.versao);
+    $('#aviso-programa').hidden = true;
+  });
   $('#lista').addEventListener('click', e => {
     const b = e.target.closest('[data-como]');
     if (b) abrirPassos(rotasVisiveis[+b.dataset.como]);
@@ -540,4 +641,5 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   montarGlossario();
   buscarEstado();
+  acompanharPrograma(); // a procura por versão nova já começou no programa; só acompanha
 });

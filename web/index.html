@@ -18,6 +18,10 @@
     <span id="liga" class="selo-ponto"></span>
   </div>
   <div class="topo-direita">
+    <!-- versão do PROGRAMA e a procura por versão nova (não tem nada a ver com o "Atualizar" dos preços) -->
+    <button type="button" class="fantasma versao-programa" id="btn-versao" title="Versão do programa. Clique para procurar uma versão nova.">
+      <i data-i="loader-circle" class="vp-giro" hidden></i><span class="mono" id="versao-texto"></span>
+    </button>
     <button type="button" class="fantasma" id="btn-glossario"><i data-i="book-open"></i><span class="some-celular">Glossário</span></button>
     <button type="button" class="primario" id="btn-atualizar"><i data-i="refresh-cw"></i><span>Atualizar</span></button>
   </div>
@@ -116,6 +120,21 @@
   </header>
   <div class="painel-corpo" id="glossario-corpo"></div>
 </dialog>
+
+<!-- ============ VERSÃO NOVA DO PROGRAMA (Alert do VIU, tom info) ============ -->
+<aside id="aviso-programa" class="alerta-viu alerta-viu--info aviso-programa" role="status" hidden>
+  <span class="alerta-viu__icone"><i data-i="download"></i></span>
+  <div class="alerta-viu__corpo">
+    <strong class="alerta-viu__titulo" id="ap-titulo">Versão nova do Flipping PoE2</strong>
+    <p class="alerta-viu__texto ap-notas" id="ap-notas"></p>
+    <p class="alerta-viu__texto ap-sub">Isto atualiza o <b>programa</b> (não os preços). Ele baixa a versão nova, confere e abre de novo sozinho.</p>
+    <p class="ap-estado" id="ap-estado" hidden></p>
+    <div class="ap-botoes">
+      <button type="button" class="fantasma" id="ap-depois">Depois</button>
+      <button type="button" class="primario" id="ap-atualizar"><i data-i="download"></i><span>Atualizar agora</span></button>
+    </div>
+  </div>
+</aside>
 
 <script src="icones.js"></script>
 <script src="app.js"></script>
